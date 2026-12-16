@@ -8,7 +8,6 @@ import '../permissions/permission_controllers.dart';
 import '../scan_history/scan_history_screen.dart';
 import '../sync/sync_providers.dart';
 import 'dashboard_providers.dart';
-import 'sync_ui_status.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});

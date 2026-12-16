@@ -70,8 +70,8 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('Manual sync'),
             enabled: s.cloudSyncConsent,
             onTap: () async {
-              final r = await ref.read(syncServiceProvider).run(manual: true);
-              snack(r.message ?? 'Sync: ${r.outcome.name}');
+              await ref.read(orchestratorProvider).manualSync();
+              snack('Scan and sync completed.');
             },
           ),
           ListTile(
