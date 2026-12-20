@@ -6,17 +6,18 @@ class DefaultFirebaseOptions {
       Platform.isIOS ? ios : android;
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'PASTE_ANDROID_API_KEY',
-    appId: 'PASTE_ANDROID_APP_ID',
-    messagingSenderId: 'PASTE_SENDER_ID',
-    projectId: 'PASTE_PROJECT_ID',
+    apiKey: 'AIzaSyAcmlP9cEx23Spiho1EPdSAOeAHpy2Yh50',
+    appId: '1:427624009604:android:0b478ded5d1c444ee197d1',
+    messagingSenderId: '427624009604',
+    projectId: 'smartstorage-31a9d',
+    storageBucket: 'smartstorage-31a9d.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'PASTE_IOS_API_KEY',
-    appId: 'PASTE_IOS_APP_ID',
-    messagingSenderId: 'PASTE_SENDER_ID',
-    projectId: 'PASTE_PROJECT_ID',
-    iosBundleId: 'PASTE_YOUR_BUNDLE_ID',
+    apiKey: 'AIzaSyBDVp4McjiEGMRl5kCCWQ1yX6GISE-GjkI',
+    appId: '1:427624009604:ios:b25747b23663bdf7e197d1',
+    messagingSenderId: '427624009604',
+    projectId: 'smartstorage-31a9d',
+    storageBucket: 'smartstorage-31a9d.firebasestorage.app',
+    iosBundleId: 'com.example.smartStorage',
   );
 }
