@@ -206,8 +206,12 @@ class SyncService {
         );
       }
       onStatus?.call(e.isNetwork ? SyncUiStatus.offline : SyncUiStatus.syncFailed);
-      return SyncResult(e.isNetwork ? SyncOutcome.offline : SyncOutcome.failed,
-          sent: sent, acknowledged: acked, message: e.message);
+      return SyncResult(
+        e.isNetwork ? SyncOutcome.offline : SyncOutcome.failed,
+        sent: sent,
+        acknowledged: acked,
+        message: e.toString(),
+      );
     } catch (e) {
       await _failure();
       if (historyId != null) {
