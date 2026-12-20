@@ -4,6 +4,7 @@ plugins {
     id("kotlin-android")
     // Flutter Gradle Plugin must be applied after Android and Kotlin plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    id("com.google.gms.google-services")
 }
 
 android {
