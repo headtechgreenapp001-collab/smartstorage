@@ -1,3 +1,6 @@
+
+import 'dart:io' show Platform;
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -9,7 +12,8 @@ import 'device_identity.dart';
 /// - Random v4 UUID (secure RNG). No IMEI / MAC / serial / advertising ID.
 /// - Identifies the installation only. It is NOT an authentication credential.
 class DeviceIdentityService {
-  DeviceIdentityService(this._prefs, [Uuid? uuid]) : _uuid = uuid ?? const Uuid();
+  DeviceIdentityService(this._prefs, [Uuid? uuid])
+      : _uuid = uuid ?? const Uuid();
 
   final SharedPreferences _prefs;
   final Uuid _uuid;
@@ -31,19 +35,27 @@ class DeviceIdentityService {
     if (id == null || !_uuidPattern.hasMatch(id)) {
       id = _uuid.v4();
       createdMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-      final okId = await _prefs.setString(AppConstants.prefDeviceUuid, id);
-      final okTs = await _prefs.setInt(AppConstants.prefDeviceCreatedAt, createdMs);
+
+      final okId =
+      await _prefs.setString(AppConstants.prefDeviceUuid, id);
+      final okTs =
+      await _prefs.setInt(AppConstants.prefDeviceCreatedAt, createdMs);
+
       if (!okId || !okTs) {
-        _inFlight = null; // allow retry; never hand out an unpersisted UUID
+        _inFlight = null;
         throw StateError('Could not persist device identity.');
       }
     }
 
     createdMs ??= DateTime.now().toUtc().millisecondsSinceEpoch;
+
     return DeviceIdentity(
       uuid: id,
-      createdAt: DateTime.fromMillisecondsSinceEpoch(createdMs, isUtc: true),
-      platform: AppConstants.platform,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(
+        createdMs,
+        isUtc: true,
+      ),
+      platform: Platform.isIOS ? 'ios' : 'android',
       appVersion: AppConstants.appVersion,
     );
   }
