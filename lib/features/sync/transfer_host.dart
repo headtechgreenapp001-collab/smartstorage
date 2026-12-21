@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:photo_manager/photo_manager.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_constants.dart';
@@ -35,10 +36,61 @@ String _transferBaseUrl(String apiBase) {
   return '$base/transfer.php?route=';
 }
 
+/// iOS only: resolves a Photos reference ("ph://<assetId>") to a real file.
+///
+/// Photos assets have no file path on iOS, so the asset is loaded through
+/// photo_manager, which writes the original into the app's temp directory.
+/// Returns null when the asset no longer exists or cannot be read.
+Future<String?> _resolveIosPhoto(String ref) async {
+  final assetId = ref.substring('ph://'.length);
+
+  if (assetId.isEmpty) {
+    debugPrint('TRANSFER ios: empty asset id');
+    return null;
+  }
+
+  try {
+    final asset = await AssetEntity.fromId(assetId);
+
+    if (asset == null) {
+      debugPrint('TRANSFER ios: asset not found for id=$assetId');
+      return null;
+    }
+
+    // First try: file already available on the device.
+    File? file = await asset.originFile;
+
+    // Second try: original is in iCloud ("Optimize iPhone Storage").
+    // A progress handler lets Photos download it first.
+    if (file == null) {
+      debugPrint('TRANSFER ios: originFile null, trying iCloud download');
+      file = await asset.loadFile(
+        isOrigin: true,
+        progressHandler: PMProgressHandler(),
+      );
+    }
+
+    if (file == null || !await file.exists()) {
+      debugPrint('TRANSFER ios: could not load file for id=$assetId');
+      return null;
+    }
+
+    debugPrint(
+      'TRANSFER ios: asset ready ${file.path} size=${await file.length()}',
+    );
+
+    return file.path;
+  } catch (e) {
+    debugPrint('TRANSFER ios resolve error: $e');
+    return null;
+  }
+}
+
 /// Finds the real file on this phone for a transfer request.
 ///
 /// content:// references are copied through Android ContentResolver
 /// into the application's private cache directory.
+/// ph:// references (iOS Photos) are loaded through photo_manager.
 Future<String?> _resolveLocalPath(TransferRequest r) async {
   final ref = r.localReference;
 
@@ -50,6 +102,11 @@ Future<String?> _resolveLocalPath(TransferRequest r) async {
   if (ref == null || ref.isEmpty) {
     debugPrint('TRANSFER resolve failed: reference is empty');
     return null;
+  }
+
+  // iOS Photos library asset.
+  if (Platform.isIOS && ref.startsWith('ph://')) {
+    return _resolveIosPhoto(ref);
   }
 
   // Android ContentResolver URI.
