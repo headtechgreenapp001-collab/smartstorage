@@ -44,10 +44,13 @@ class SyncService {
   final void Function(SyncUiStatus status)? onStatus;
   static const _uuid = Uuid();
 
+  /// Last sync error text (shown on dashboard for debugging).
+  static const prefLastSyncError = 'last_sync_error';
+
   ApiClient _buildApi() => ApiClient(
-        baseUrl: prefs.getString(AppConstants.prefApiBaseUrl) ?? AppConfig.apiBaseUrl,
-        allowInsecure: kDebugMode, // release builds: HTTPS only
-      );
+    baseUrl: prefs.getString(AppConstants.prefApiBaseUrl) ?? AppConfig.apiBaseUrl,
+    allowInsecure: kDebugMode, // release builds: HTTPS only
+  );
 
   Future<SyncResult> run({bool manual = false}) async {
     await prefs.reload();
@@ -81,8 +84,25 @@ class SyncService {
       var token = await secure.read(AppConstants.secureDeviceToken);
 
       // ---- Step 2/3: device check (+ registration when allowed) ----
-      Map<String, dynamic> check =
-          await api.deviceCheck(deviceId: me.uuid, appVersion: me.appVersion, token: token);
+      // iOS Keychain survives app delete/reinstall, so a stale token from an
+      // earlier install can be sent together with a brand-new device id.
+      // If the server answers 401/403, drop the stale token and re-check
+      // once without it so the app can register this device afresh.
+      Map<String, dynamic> check;
+      try {
+        check = await api.deviceCheck(
+            deviceId: me.uuid, appVersion: me.appVersion, token: token);
+      } on ApiException catch (e) {
+        if (e.isAuth && token != null) {
+          await secure.delete(AppConstants.secureDeviceToken);
+          token = null;
+          check = await api.deviceCheck(
+              deviceId: me.uuid, appVersion: me.appVersion, token: null);
+        } else {
+          rethrow;
+        }
+      }
+
       var isNew = check['is_new_device'] == true;
       if (check['registered'] != true) {
         final code = await secure.read(AppConstants.secureEnrollmentCode);
@@ -190,6 +210,7 @@ class SyncService {
       return SyncResult(SyncOutcome.synced, sent: sent, acknowledged: acked);
     } on ApiException catch (e) {
       await _failure();
+      await prefs.setString(prefLastSyncError, e.toString());
       if (historyId != null) {
         await db.stateDao.finishSyncHistory(
           historyId,
@@ -214,6 +235,7 @@ class SyncService {
       );
     } catch (e) {
       await _failure();
+      await prefs.setString(prefLastSyncError, e.toString());
       if (historyId != null) {
         await db.stateDao.finishSyncHistory(historyId,
             status: 'failed', sent: sent, acked: acked, error: e.toString());
@@ -228,6 +250,7 @@ class SyncService {
   Future<void> _success() async {
     await prefs.setInt(AppConstants.prefSyncFailures, 0);
     await prefs.setInt(AppConstants.prefBackoffUntil, 0);
+    await prefs.remove(prefLastSyncError);
     final id = await identity.getOrCreate();
     final now = DateTime.now();
     await db.stateDao.updateDeviceInfo(
