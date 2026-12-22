@@ -60,6 +60,13 @@ final class FolderAccess: NSObject, UIDocumentPickerDelegate {
     // MARK: Music library
 
     private func requestMusic(_ result: @escaping FlutterResult) {
+        // Without this Info.plist key iOS kills the app the moment the
+        // Music permission is requested. Skip safely instead of crashing.
+        guard Bundle.main.object(forInfoDictionaryKey: "NSAppleMusicUsageDescription") != nil else {
+            result(false)
+            return
+        }
+
         MPMediaLibrary.requestAuthorization { status in
             DispatchQueue.main.async {
                 result(status == .authorized)
@@ -149,6 +156,10 @@ final class FolderAccess: NSObject, UIDocumentPickerDelegate {
         let scene = UIApplication.shared.connectedScenes
             .first { $0.activationState == .foregroundActive } as? UIWindowScene
         var top = scene?.windows.first { $0.isKeyWindow }?.rootViewController
+        if top == nil {
+            // Fallback when no active scene is reported.
+            top = UIApplication.shared.windows.first { $0.isKeyWindow }?.rootViewController
+        }
         while let presented = top?.presentedViewController {
             top = presented
         }
