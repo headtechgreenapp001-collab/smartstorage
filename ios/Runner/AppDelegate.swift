@@ -4,19 +4,23 @@ import UniformTypeIdentifiers
 import MediaPlayer
 import AVFoundation
 
+// UIScene lifecycle (required by iOS 27 for apps built with the new SDK).
+// Needs Flutter 3.38 or newer.
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
-
-    if let controller = window?.rootViewController as? FlutterViewController {
-      FolderAccess.shared.register(messenger: controller.binaryMessenger)
-    }
-
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "FolderAccess") {
+      FolderAccess.shared.register(messenger: registrar.messenger())
+    }
   }
 }
 
