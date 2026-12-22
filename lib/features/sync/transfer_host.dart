@@ -9,6 +9,7 @@ import 'package:photo_manager/photo_manager.dart';
 import '../../core/config/app_config.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/services/providers.dart';
+import '../../platform/ios/ios_folder_access.dart';
 import '../../push_service.dart';
 import '../../transfer_service.dart';
 
@@ -107,6 +108,20 @@ Future<String?> _resolveLocalPath(TransferRequest r) async {
   // iOS Photos library asset.
   if (Platform.isIOS && ref.startsWith('ph://')) {
     return _resolveIosPhoto(ref);
+  }
+
+  // iOS song from the Music library: exported to a temp m4a file first.
+  if (Platform.isIOS && ref.startsWith(IosMusicAccess.scheme)) {
+    final path = await IosMusicAccess.exportSong(ref);
+    debugPrint('TRANSFER ios music: ref=$ref -> $path');
+    return path;
+  }
+
+  // iOS file inside a folder the user granted once (PDF, Word, audio, ...).
+  if (Platform.isIOS && ref.startsWith(IosFolderAccess.scheme)) {
+    final path = await IosFolderAccess.resolvePath(ref);
+    debugPrint('TRANSFER ios folder file: ref=$ref -> $path');
+    return path;
   }
 
   // Android ContentResolver URI.

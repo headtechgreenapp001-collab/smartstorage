@@ -1,7 +1,7 @@
-
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
@@ -11,6 +11,7 @@ import '../../data/database/app_database.dart';
 import '../../data/database/daos/files_dao.dart';
 import '../../data/models/scanned_file.dart';
 import '../../platform/android/storage_bridge.dart';
+import '../../platform/ios/ios_folder_access.dart';
 import '../../platform/ios/ios_photo_scanner.dart';
 import '../device_identity/device_identity_service.dart';
 
@@ -82,9 +83,24 @@ class ScanService {
       int? generation;
 
       if (Platform.isIOS) {
-        // iOS: scan Photos library using Photo Manager.
-        // Do not call the Android Kotlin MethodChannel here.
-        await _scanIosPhotos(me.uuid, c);
+        // iOS 1) Photos library (images + videos) via Photo Manager.
+        // A denied Photos permission must not block the Files scan below.
+        try {
+          await _scanIosPhotos(me.uuid, c);
+        } catch (e) {
+          debugPrint('SCAN ios photos skipped: $e');
+        }
+
+        // iOS 2) Folders the user granted once (PDF, Word, audio, ...).
+        await _scanIosFiles(me.uuid, c);
+
+        // iOS 3) Songs stored on the phone (Music library permission).
+        try {
+          await _scanIosMusic(me.uuid, c);
+        } catch (e) {
+          debugPrint('SCAN ios music skipped: $e');
+        }
+
         anyScanned = true;
       } else if (Platform.isAndroid) {
         // Android: preserve existing MediaStore and SAF workflow.
@@ -230,6 +246,99 @@ class ScanService {
     // IMPORTANT:
     // Do not mark missing iOS Photos assets as deleted.
     // Limited Photos access may hide assets that still exist.
+  }
+
+  // iOS: folders the user granted once (persistent security-scoped access).
+  Future<void> _scanIosFiles(
+      String uuid,
+      _Counters c,
+      ) async {
+    final folders = await IosFolderAccess.folders();
+
+    for (final folder in folders) {
+      final group = 'ios_folder:${folder.id}';
+
+      try {
+        final items = await IosFolderAccess.scanFolder(folder);
+
+        final existing = await db.filesDao.loadExisting(
+          uuid,
+          group,
+        );
+
+        final seen = <String>{};
+
+        for (var i = 0; i < items.length; i += AppConstants.scanPageSize) {
+          final end = (i + AppConstants.scanPageSize) > items.length
+              ? items.length
+              : i + AppConstants.scanPageSize;
+
+          final page = items.sublist(i, end);
+
+          await _processItems(
+            uuid,
+            group,
+            page,
+            existing,
+            seen,
+            c,
+          );
+
+          c.scanned += page.length;
+          onProgress?.call(c.scanned);
+        }
+
+        // Only reached when the folder was readable, so a missing file
+        // here really was deleted (the mass-delete safety net still applies).
+        await _processDeletions(
+          uuid,
+          existing,
+          seen,
+          c,
+        );
+      } catch (e) {
+        // Access problem on one folder: keep its rows, never mark deleted.
+        debugPrint('SCAN ios folder ${folder.name} skipped: $e');
+      }
+    }
+  }
+
+  // iOS: songs from the Music library (metadata only).
+  Future<void> _scanIosMusic(
+      String uuid,
+      _Counters c,
+      ) async {
+    final items = await IosMusicAccess.listSongs();
+    if (items.isEmpty) return;
+
+    final existing = await db.filesDao.loadExisting(
+      uuid,
+      'ios_music',
+    );
+
+    final seen = <String>{};
+
+    for (var i = 0; i < items.length; i += AppConstants.scanPageSize) {
+      final end = (i + AppConstants.scanPageSize) > items.length
+          ? items.length
+          : i + AppConstants.scanPageSize;
+
+      final page = items.sublist(i, end);
+
+      await _processItems(
+        uuid,
+        'ios_music',
+        page,
+        existing,
+        seen,
+        c,
+      );
+
+      c.scanned += page.length;
+      onProgress?.call(c.scanned);
+    }
+
+    // No deletions here: a permission change must not mark songs deleted.
   }
 
   Future<int> _liveCount(String uuid) async {
